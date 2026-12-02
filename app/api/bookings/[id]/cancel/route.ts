@@ -1,0 +1,33 @@
+import { NextRequest } from "next/server";
+import { requireAuth } from "@/lib/auth/session";
+import { query } from "@/lib/database/pool";
+import { apiSuccess, AppError, handleRouteError } from "@/lib/utils/api-response";
+import type { BookingDetail } from "@/types";
+
+export async function POST(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await requireAuth();
+    const { id } = await context.params;
+    const bookingId = Number(id);
+    if (!Number.isInteger(bookingId) || bookingId <= 0) {
+      throw new AppError("INVALID_ID", "Invalid booking ID.", 400);
+    }
+
+    await query(`SELECT * FROM public.cancel_booking($1, $2)`, [
+      bookingId,
+      user.user_id,
+    ]);
+
+    const detail = await query<BookingDetail>(
+      `SELECT * FROM public.v_booking_details WHERE booking_id = $1`,
+      [bookingId]
+    );
+
+    return apiSuccess(detail.rows[0]);
+  } catch (err) {
+    return handleRouteError(err);
+  }
+}

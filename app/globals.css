@@ -1,0 +1,154 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* SpaceSync Editorial Warm Light Palette (inspired by user visual references) */
+  --bg-background: #FFFBF8;
+  --bg-surface: #FFFFFF;
+  --bg-muted: #F7F1EB;
+  --text-foreground: #14163C;
+  --text-muted: #5B5F7D;
+  --border-default: #EFE6DE;
+
+  /* Core Brand Accents: Vibrant Coral Orange + Royal Blue */
+  --color-accent: #F26419;
+  --color-accent-hover: #DC520C;
+  --color-accent-surface: #FFF1E8;
+
+  --color-primary: #2F55E0;
+  --color-primary-hover: #2344C4;
+  --color-primary-surface: #EEF2FF;
+
+  --color-success: #15803D;
+  --color-success-surface: #DCFCE7;
+
+  --color-warning: #B45309;
+  --color-warning-surface: #FEF3C7;
+
+  --color-danger: #B91C1C;
+  --color-danger-surface: #FEE2E2;
+
+  /* Timeline Slot Tokens */
+  --slot-available: #FBF6F1;
+  --slot-booked: #475569;
+  --slot-selected: #2F55E0;
+  --slot-conflict: #FEE2E2;
+  --slot-completed: #94A3B8;
+
+  /* Typography */
+  --font-sans: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--bg-background);
+    color: var(--text-foreground);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Accessible interaction affordances (R-39) */
+  a[href],
+  button:not(:disabled),
+  select:not(:disabled),
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
+  }
+
+  /* Accessible keyboard focus indicator (R-32) */
+  *:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Signature elevated warm card shadow (used selectively on hero search & focal cards) */
+.shadow-warm {
+  box-shadow: 0 20px 44px -24px rgba(180, 83, 26, 0.22), 0 4px 14px -6px rgba(20, 22, 60, 0.06);
+}
+
+.shadow-warm-sm {
+  box-shadow: 0 12px 28px -18px rgba(180, 83, 26, 0.16), 0 2px 6px -2px rgba(20, 22, 60, 0.04);
+}
+
+/* Signature diagonal L-corner accent cards (inspired by reference 4-step cards) */
+.corner-accent-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.corner-accent-card::before,
+.corner-accent-card::after {
+  content: "";
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  pointer-events: none;
+  border-color: var(--corner-color, #2F55E0);
+}
+
+.corner-accent-card::before {
+  top: 0;
+  left: 0;
+  border-top: 2.5px solid var(--corner-color, #2F55E0);
+  border-left: 2.5px solid var(--corner-color, #2F55E0);
+  border-top-left-radius: 18px;
+}
+
+.corner-accent-card::after {
+  right: 0;
+  bottom: 0;
+  border-right: 2.5px solid var(--corner-color, #2F55E0);
+  border-bottom: 2.5px solid var(--corner-color, #2F55E0);
+  border-bottom-right-radius: 18px;
+}
+
+/* Timeline visual patterns (never color-only) */
+.timeline-hatch-completed {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.18) 0px,
+    rgba(255, 255, 255, 0.18) 4px,
+    transparent 4px,
+    transparent 8px
+  );
+}
+
+.timeline-hatch-conflict {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(185, 28, 28, 0.12) 0px,
+    rgba(185, 28, 28, 0.12) 5px,
+    transparent 5px,
+    transparent 10px
+  );
+}
