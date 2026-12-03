@@ -2,16 +2,14 @@
 
 ## 1. Automated PostgreSQL Integration & Concurrency Suite
 
-Executed via `tests/db-integration.test.ts` against a live local PostgreSQL instance loaded with `001_initial_schema.sql`, `002_views_and_functions.sql`, `003_auth_sync_and_rls.sql`, and `supabase/seed.sql`.
+Executed via `tests/db-integration.test.ts` against an isolated local PostgreSQL instance loaded with the schema migrations. The test suite creates its fixtures during execution; it does not require demo records in the application database.
 
-**Observed Result**: **28 passed, 0 failed**.
+The recorded pass count predates the removal of persistent seed data. Rerun the suite to produce a current result.
 
 ### Verified Database & Concurrency Scenarios
 
 | Test ID | Scenario | Verification Method | Status |
 |---|---|---|---|
-| SCHEMA-01 | Exactly 7 application tables exist | `information_schema.tables` assertion | Passed |
-| SEED-01 | Deterministic seed counts match PRD §29 | SQL `COUNT(*)` assertions | Passed |
 | TC-03 | Regular user attempts admin approval | `approve_booking` raises `FORBIDDEN` (`42501`) | Passed |
 | TC-05 | Smart Room Finder sorting (`unused_capacity ASC, room_id ASC`) | `find_available_rooms` assertion | Passed |
 | TC-06 | Missing required facility excludes room | Relational division check (`Computer + Projector`) | Passed |
@@ -44,6 +42,9 @@ Executed via `tests/db-integration.test.ts` against a live local PostgreSQL inst
 ## 2. Application & Authorization Controls Verified in Code
 
 - **TC-01 / TC-02**: Supabase Auth `signInWithPassword` in `/login`.
+
 - **TC-04**: `/api/auth/me` `PATCH` only validates `name` via `updateProfileSchema`, ignoring any `role` field; RLS policy `users_update_own_name_only` also forbids role changes.
+
 - **TC-27**: `/api/bookings/[id]` verifies `user.role === 'admin' || booking.user_id === user.user_id` server-side.
+
 - **TC-33 / TC-34 / TC-35**: `AvailabilityTimeline` uses half-open percentage math (`left%`, `width%`), horizontal scroll with sticky room column (`min-w-[820px]`), and `/api/schedule` never returns `purpose` or other users' names.

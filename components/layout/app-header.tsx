@@ -33,6 +33,7 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/admin", label: "Overview", exact: true },
   { href: "/admin/bookings", label: "Bookings" },
   { href: "/admin/rooms", label: "Rooms" },
+  { href: "/admin/users", label: "Users" },
   { href: "/admin/master-data", label: "Master Data" },
   { href: "/admin/analytics", label: "Analytics" },
 ];
@@ -69,11 +70,11 @@ export function AppHeader({
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-surface/95">
+    <header className="sticky top-0 z-40 border-b border-border bg-white shadow-sm">
       <div className="mx-auto flex h-16 max-w-content items-center justify-between px-4 sm:px-6">
         <div className="flex items-center gap-6">
           <Link
-            href={mode === "admin" ? "/admin" : "/dashboard"}
+            href="/"
             className="flex items-center gap-2.5 font-extrabold tracking-tight text-foreground"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-white">
@@ -151,7 +152,7 @@ export function AppHeader({
 
         <button
           type="button"
-          className="inline-flex items-center justify-center rounded-md p-2 text-muted-foreground hover:bg-muted md:hidden"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:hidden"
           onClick={() => setMobileOpen((prev) => !prev)}
           aria-expanded={mobileOpen}
           aria-label="Toggle navigation menu"
@@ -170,7 +171,7 @@ export function AppHeader({
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
                 className={cn(
-                  "block rounded-md px-3 py-2 text-sm font-medium",
+                "flex min-h-11 items-center rounded-md px-3 py-2 text-sm font-medium",
                   active
                     ? "bg-blue-50 text-primary"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Building2, Search, Users } from "lucide-react";
 import type { Building, RoomCatalogItem, RoomType } from "@/types";
@@ -11,6 +11,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { RoomStatusBadge } from "@/components/bookings/status-badge";
 
 export default function RoomsCatalogPage() {
+  const requestIdRef = useRef(0);
   const [rooms, setRooms] = useState<RoomCatalogItem[]>([]);
   const [buildings, setBuildings] = useState<Building[]>([]);
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([]);
@@ -23,6 +24,7 @@ export default function RoomsCatalogPage() {
   const [error, setError] = useState<string | null>(null);
 
   const loadRooms = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -34,15 +36,17 @@ export default function RoomsCatalogPage() {
 
       const res = await fetch(`/api/rooms?${qs.toString()}`);
       const json = await res.json();
+      if (requestId !== requestIdRef.current) return;
       if (!res.ok || json.error) {
         setError(json.error?.message ?? "Unable to load room catalog.");
         return;
       }
       setRooms(json.data);
     } catch {
+      if (requestId !== requestIdRef.current) return;
       setError("Unable to load room catalog. Please try again.");
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, [search, buildingId, typeId, minCapacity]);
 
@@ -59,7 +63,8 @@ export default function RoomsCatalogPage() {
   }, []);
 
   useEffect(() => {
-    loadRooms();
+    const timeout = window.setTimeout(() => void loadRooms(), 250);
+    return () => window.clearTimeout(timeout);
   }, [loadRooms]);
 
   return (

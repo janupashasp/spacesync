@@ -1,9 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  AlertCircle,
   Check,
   RotateCcw,
   Search,
@@ -41,6 +40,8 @@ import {
 import { BookingDialog } from "@/components/bookings/booking-dialog";
 
 export function DashboardClient() {
+  const searchRequestId = useRef(0);
+  const scheduleRequestId = useRef(0);
   const tomorrow = shiftDateString(getTodayWibDate(), 1);
   const startOptions = getTimeOptions(false);
   const endOptions = getTimeOptions(true).slice(1);
@@ -87,20 +88,23 @@ export function DashboardClient() {
   > | null>(null);
 
   const loadSchedule = useCallback(async (targetDate: string) => {
+    const requestId = ++scheduleRequestId.current;
     setScheduleLoading(true);
     setScheduleError(null);
     try {
       const res = await fetch(`/api/schedule?date=${encodeURIComponent(targetDate)}`);
       const json = await res.json();
+      if (requestId !== scheduleRequestId.current) return;
       if (!res.ok || json.error) {
         setScheduleError(json.error?.message ?? "Unable to load room availability.");
         return;
       }
       setSchedule(json.data);
     } catch {
+      if (requestId !== scheduleRequestId.current) return;
       setScheduleError("Unable to load room availability. Please try again.");
     } finally {
-      setScheduleLoading(false);
+      if (requestId === scheduleRequestId.current) setScheduleLoading(false);
     }
   }, []);
 
@@ -114,6 +118,7 @@ export function DashboardClient() {
       tId?: string;
       facIds?: number[];
     }) => {
+      const requestId = ++searchRequestId.current;
       const d = opts?.date ?? searchDate;
       const s = opts?.start ?? startTime;
       const e = opts?.end ?? endTime;
@@ -124,6 +129,7 @@ export function DashboardClient() {
 
       setSearching(true);
       setSearchError(null);
+      setMatchingRooms(null);
       setSelectedRange({ date: d, startTime: s, endTime: e, roomId: null });
       if (d !== timelineDate) {
         setTimelineDate(d);
@@ -142,6 +148,7 @@ export function DashboardClient() {
 
         const res = await fetch(`/api/rooms/available?${qs.toString()}`);
         const json = await res.json();
+        if (requestId !== searchRequestId.current) return;
         if (!res.ok || json.error) {
           setSearchError(json.error?.message ?? "Invalid search criteria.");
           setMatchingRooms([]);
@@ -149,9 +156,10 @@ export function DashboardClient() {
         }
         setMatchingRooms(json.data.rooms);
       } catch {
+        if (requestId !== searchRequestId.current) return;
         setSearchError("Unable to search rooms. Please try again.");
       } finally {
-        setSearching(false);
+        if (requestId === searchRequestId.current) setSearching(false);
       }
     },
     [searchDate, startTime, endTime, participants, buildingId, typeId, selectedFacilities, timelineDate]
@@ -429,7 +437,7 @@ export function DashboardClient() {
                     aria-pressed={selected}
                     onClick={() => toggleFacility(f.facility_id)}
                     className={cn(
-                      "inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors",
+                      "inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors",
                       selected
                         ? "border-accent bg-accent-surface text-accent"
                         : "border-border bg-surface text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -442,16 +450,6 @@ export function DashboardClient() {
               })}
             </div>
           </div>
-
-          {searchError ? (
-            <div
-              className="flex items-center gap-2 rounded-md border border-red-200 bg-danger-surface p-3 text-xs text-danger"
-              role="alert"
-            >
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{searchError}</span>
-            </div>
-          ) : null}
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <Button type="submit" disabled={searching}>
@@ -499,7 +497,9 @@ export function DashboardClient() {
           description="Sorted by smallest sufficient capacity (unused_capacity = room_capacity - participants) with room_id as tie-breaker."
         />
 
-        {searching ? (
+        {searchError ? (
+          <ErrorState message={searchError} onRetry={() => runSearch()} />
+        ) : searching ? (
           <LoadingState label="Finding available rooms..." />
         ) : !matchingRooms || matchingRooms.length === 0 ? (
           <EmptyState

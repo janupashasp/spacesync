@@ -9,11 +9,17 @@ SpaceSync is a university room reservation and facility management web applicati
 ## Core Features (MVP)
 
 - **Authentication & Role Authorization**: Single authentication system via Supabase Auth (`@supabase/ssr`), with authoritative server-side role checks (`user` | `admin`) stored in `public.users`. Public registration always creates a regular `user`.
+
 - **Smart Room Finder**: Deterministic SQL query (`find_available_rooms`) using relational division (`NOT EXISTS ... unnest(...) ... NOT EXISTS`) to match active rooms by capacity, time window, building, room type, and required facilities — sorted by `unused_capacity ASC, room_id ASC`.
+
 - **Interactive Availability Timeline**: Daily `08:00–18:00 WIB` (`Asia/Jakarta`) schedule grid with 30-minute intervals, clickable available slots, conflict overlays, historical read-only handling, and privacy-safe public blocks (other users' private purposes and identities are never exposed).
+
 - **Conflict-Free Approval Transactions**: Atomic `approve_booking` PostgreSQL function using `Room -> Booking` row-level locking (`SELECT ... FOR UPDATE`) backed by a `btree_gist` exclusion constraint (`prevent_overlapping_bookings`) on half-open intervals `[start_time, end_time)`.
+
 - **Full Booking Lifecycle**: `pending` (with derived `Expired` UI label when past start time), `approved`, `rejected` (mandatory reason), `cancelled` (owner before start time), and `completed` (admin after end time).
+
 - **Master Data & Soft Deactivation**: Manage buildings, room types, rooms, facilities, and room-facility quantities with DB-enforced guards against reducing capacity below upcoming bookings or deactivating rooms with active future reservations.
+
 - **SQL Reservation Analytics**: Overview KPIs (displaying `Closed` outside 08:00–18:00 WIB), monthly booking trends, room popularity (ranked by completed bookings), and interval-clipped scheduled room utilization.
 
 ---
@@ -51,10 +57,9 @@ SpaceSync is a university room reservation and facility management web applicati
 │   ├── database/        # PostgreSQL connection pool & transaction helper
 │   ├── constants/       # Asia/Jakarta schedule & timeline math
 │   ├── validations/     # Zod input schemas
-│   └── utils/           # API response envelope & PG error mapper
+│   └── utils/            # API response envelope & PG error mapper
 ├── supabase/
-│   ├── migrations/      # 001_initial_schema.sql, 002_views_and_functions.sql, 003_auth_sync_and_rls.sql
-│   └── seed.sql         # Deterministic dataset (22 users, 3 buildings, 5 types, 12 rooms, 8 facilities, 100 bookings)
+│   ├── migrations/      # Database schema, routines, auth/RLS, and user presence
 ├── tests/               # Database integrity & concurrent approval test suite
 └── docs/                # ERD.md, NORMALIZATION.md, SQL_QUERIES.md, TESTING.md
 ```
@@ -80,14 +85,15 @@ cp .env.example .env.local
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
+SUPABASE_SECRET_KEY=your-supabase-secret-key
 DATABASE_URL=postgresql://postgres:your-password@db.your-project-ref.supabase.co:5432/postgres
 DATABASE_SSL=true
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
-> **Security Note**: Never commit `.env.local` or expose `DATABASE_URL` to browser code.
+> **Security Note**: Never commit `.env.local` or expose `DATABASE_URL` or `SUPABASE_SECRET_KEY` to browser code.
 
-### 3. Run SQL Migrations & Seed Data
+### 3. Run SQL Migrations
 
 Apply the migrations in order against your Supabase PostgreSQL database (via Supabase SQL Editor or `psql`):
 
@@ -96,7 +102,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
   -f supabase/migrations/001_initial_schema.sql \
   -f supabase/migrations/002_views_and_functions.sql \
   -f supabase/migrations/003_auth_sync_and_rls.sql \
-  -f supabase/seed.sql
+  -f supabase/migrations/004_user_presence.sql
 ```
 
 ### 4. Provisioning an Administrator Account
@@ -124,7 +130,7 @@ Open [http://localhost:3000](http://localhost:3000).
 Run the automated PostgreSQL integration suite (including two-session concurrent approval testing and `EXPLAIN ANALYZE`):
 
 ```bash
-DATABASE_URL="postgresql://postgres@localhost:5432/spacesync" npm run test:db
+TEST_DATABASE_URL="postgresql://postgres@localhost:5432/spacesync_test" npm run test:db
 ```
 
 ---

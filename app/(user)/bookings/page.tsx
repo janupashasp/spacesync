@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, Eye, RotateCcw } from "lucide-react";
 import { formatWibDate, formatWibTime } from "@/lib/constants/schedule";
@@ -13,6 +13,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { BookingStatusBadge } from "@/components/bookings/status-badge";
 
 export default function MyBookingsPage() {
+  const requestIdRef = useRef(0);
   const [bookings, setBookings] = useState<BookingDetail[]>([]);
   const [buildings, setBuildings] = useState<Building[]>([]);
   const [rooms, setRooms] = useState<RoomCatalogItem[]>([]);
@@ -32,6 +33,7 @@ export default function MyBookingsPage() {
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   const loadBookings = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -44,15 +46,17 @@ export default function MyBookingsPage() {
 
       const res = await fetch(`/api/bookings?${qs.toString()}`);
       const json = await res.json();
+      if (requestId !== requestIdRef.current) return;
       if (!res.ok || json.error) {
         setError(json.error?.message ?? "Unable to load bookings.");
         return;
       }
       setBookings(json.data);
     } catch {
+      if (requestId !== requestIdRef.current) return;
       setError("Unable to load booking history. Please try again.");
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, [status, buildingId, roomId, dateFrom, dateTo]);
 
@@ -176,7 +180,7 @@ export default function MyBookingsPage() {
               onChange={(e) => setRoomId(e.target.value)}
             >
               <option value="">All Rooms</option>
-              {rooms.map((r) => (
+              {rooms.filter((r) => !buildingId || String(r.building_id) === buildingId).map((r) => (
                 <option key={r.room_id} value={r.room_id}>
                   {r.room_code} — {r.name}
                 </option>
@@ -189,6 +193,7 @@ export default function MyBookingsPage() {
               id="bk-from"
               type="date"
               value={dateFrom}
+              max={dateTo || undefined}
               onChange={(e) => setDateFrom(e.target.value)}
             />
           </div>
@@ -198,6 +203,7 @@ export default function MyBookingsPage() {
               id="bk-to"
               type="date"
               value={dateTo}
+              min={dateFrom || undefined}
               onChange={(e) => setDateTo(e.target.value)}
             />
           </div>

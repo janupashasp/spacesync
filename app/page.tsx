@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import {
   CalendarClock,
   CheckCircle2,
@@ -89,14 +88,11 @@ const CAPABILITY_TILES = [
 
 export default async function HomePage() {
   const user = await getCurrentUser();
-  if (user) {
-    redirect(user.role === "admin" ? "/admin" : "/dashboard");
-  }
 
   return (
     <div className="min-h-screen bg-surface text-foreground">
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-40 border-b border-border/80 bg-surface/95">
+      {/* Top Navigation (Solid, non-transparent) */}
+      <header className="sticky top-0 z-40 border-b border-border bg-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link
             href="/"
@@ -126,18 +122,39 @@ export default async function HomePage() {
           </nav>
 
           <div className="flex items-center gap-2.5">
-            <Link
-              href="/login"
-              className="rounded-lg px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted transition-colors"
-            >
-              Sign In
-            </Link>
-            <Link
-              href="/register"
-              className="inline-flex h-10 items-center rounded-lg bg-accent px-5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover"
-            >
-              Create Account
-            </Link>
+            {user ? (
+              <>
+                {user.role === "admin" ? (
+                  <Link
+                    href="/admin"
+                    className="rounded-lg px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted transition-colors"
+                  >
+                    Admin Panel
+                  </Link>
+                ) : null}
+                <Link
+                  href="/dashboard"
+                  className="inline-flex h-10 items-center rounded-lg bg-accent px-5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover"
+                >
+                  Open Dashboard
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className="rounded-lg px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted transition-colors"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  href="/register"
+                  className="inline-flex h-10 items-center rounded-lg bg-accent px-5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover"
+                >
+                  Create Account
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </header>

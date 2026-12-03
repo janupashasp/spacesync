@@ -11,7 +11,7 @@ export function SectionCard({
   return (
     <section
       className={cn(
-        "rounded-xl border border-border bg-surface p-5 sm:p-7 shadow-warm-sm",
+        "rounded-xl border border-border bg-surface p-4 shadow-warm-sm sm:p-6",
         className
       )}
     >
@@ -56,7 +56,7 @@ export function PageContainer({
   return (
     <main
       className={cn(
-        "mx-auto w-full max-w-content px-4 py-7 sm:px-6 space-y-6",
+        "mx-auto w-full max-w-content space-y-6 px-4 py-6 sm:space-y-8 sm:px-6 sm:py-8",
         className
       )}
     >
@@ -75,7 +75,7 @@ export function PageHeading({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <h1 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-foreground leading-tight">
           {title}

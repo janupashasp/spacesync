@@ -37,7 +37,7 @@ WHERE r.status = 'active'
 ORDER BY unused_capacity ASC, r.room_id ASC;
 ```
 
-### Measured `EXPLAIN ANALYZE` (Seed Dataset: 12 rooms, 50 room_facilities, 100 bookings)
+### Measured `EXPLAIN ANALYZE` (Integration Test Fixture)
 
 ```text
 Sort  (cost=32.02..32.03 rows=1 width=312) (actual time=0.106..0.106 rows=7 loops=1)
@@ -79,10 +79,15 @@ WHERE (status IN ('approved', 'completed'));
 
 Implemented in `public.approve_booking(p_booking_id, p_admin_id)`:
 1. Verify `role = 'admin'`.
+
 2. Lookup `room_id` for `p_booking_id`.
+
 3. Acquire lock in canonical order: `Room -> Booking` (`SELECT ... FOR UPDATE`).
+
 4. Revalidate `status = 'pending'`, `room.status = 'active'`, `start_time > NOW()`, `participants <= room.capacity`, operational window, and absence of overlapping `approved`/`completed` intervals.
+
 5. Update `status = 'approved'`, `reviewed_by`, `reviewed_at`.
+
 6. Any constraint or concurrency failure rolls back cleanly and maps SQLSTATE `23P01` to HTTP `409 Conflict`.
 
 ---

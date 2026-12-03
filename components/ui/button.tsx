@@ -23,10 +23,10 @@ const buttonVariants = cva(
           "border border-red-200 bg-surface text-danger hover:bg-danger-surface",
       },
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-9 px-3.5 text-xs",
+        default: "min-h-11 px-4 py-2",
+        sm: "min-h-11 px-3.5 text-sm",
         lg: "h-12 px-6 text-sm",
-        icon: "h-10 w-10",
+        icon: "h-11 w-11",
       },
     },
     defaultVariants: {

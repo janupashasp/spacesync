@@ -3,23 +3,35 @@
  * Tests PRD Section 30 scenarios directly against PostgreSQL using real transactions
  * and multiple concurrent database sessions.
  *
- * Usage: DATABASE_URL=postgresql://... npx tsx tests/db-integration.test.ts
+ * Usage: TEST_DATABASE_URL=postgresql://... npx tsx tests/db-integration.test.ts
  */
 
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { Client, Pool } from "pg";
 
-const DATABASE_URL = process.env.DATABASE_URL;
-if (!DATABASE_URL) {
-  console.error("ERROR: DATABASE_URL environment variable is required.");
+const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
+if (!TEST_DATABASE_URL) {
+  console.error("ERROR: TEST_DATABASE_URL environment variable is required.");
+  process.exit(1);
+}
+if (/supabase\.(co|com)|pooler\.supabase\.com/i.test(new URL(TEST_DATABASE_URL).hostname)) {
+  console.error("ERROR: Database integration tests must use an isolated local test database, not Supabase.");
   process.exit(1);
 }
 
-const pool = new Pool({ connectionString: DATABASE_URL });
+const pool = new Pool({ connectionString: TEST_DATABASE_URL });
 
-const ADMIN_ID = "00000000-0000-4000-8000-000000000001";
-const USER_1_ID = "00000000-0000-4000-8000-000000000101";
-const USER_2_ID = "00000000-0000-4000-8000-000000000102";
+const ADMIN_ID = randomUUID();
+const USER_1_ID = randomUUID();
+const USER_2_ID = randomUUID();
+const TEST_BUILDING = `Integration Building ${randomUUID().slice(0, 8)}`;
+const TEST_TYPE = `Integration Room Type ${randomUUID().slice(0, 8)}`;
+const TEST_FACILITIES = [`Integration Projector ${randomUUID().slice(0, 8)}`, `Integration Computer ${randomUUID().slice(0, 8)}`];
+const TEST_ROOM_CODES = ["A-101", "A-102", "A-201", "A-301", "B-101", "B-102", "B-201", "B-202", "C-101", "C-201", "C-202", "C-304"];
+let testBuildingId = 0;
+let testTypeId = 0;
+let testFacilityIds: number[] = [];
 
 let passed = 0;
 let failed = 0;
@@ -36,6 +48,89 @@ async function test(id: string, name: string, fn: () => Promise<void>) {
   }
 }
 
+async function prepareTestFixtures() {
+  const counts = await pool.query(`
+    SELECT
+      (SELECT COUNT(*)::int FROM public.users) AS users,
+      (SELECT COUNT(*)::int FROM public.buildings) AS buildings,
+      (SELECT COUNT(*)::int FROM public.room_types) AS room_types,
+      (SELECT COUNT(*)::int FROM public.rooms) AS rooms,
+      (SELECT COUNT(*)::int FROM public.facilities) AS facilities,
+      (SELECT COUNT(*)::int FROM public.bookings) AS bookings
+  `);
+  const existing = Object.values(counts.rows[0]).some((count) => Number(count) > 0);
+  if (existing) {
+    throw new Error("Database integration tests require an empty, isolated database.");
+  }
+
+  for (const [id, name, email] of [
+    [ADMIN_ID, "Integration Admin", `admin-${ADMIN_ID}@example.invalid`],
+    [USER_1_ID, "Integration User One", `user1-${USER_1_ID}@example.invalid`],
+    [USER_2_ID, "Integration User Two", `user2-${USER_2_ID}@example.invalid`],
+  ]) {
+    await pool.query(
+      `INSERT INTO auth.users (id, email, raw_user_meta_data)
+       VALUES ($1, $3, jsonb_build_object('name', $2))`,
+      [id, name, email]
+    );
+  }
+  await pool.query(`UPDATE public.users SET role = 'admin' WHERE user_id = $1`, [ADMIN_ID]);
+
+  testBuildingId = Number((await pool.query(
+    `INSERT INTO public.buildings (name, address) VALUES ($1, 'Integration test address') RETURNING building_id`,
+    [TEST_BUILDING]
+  )).rows[0].building_id);
+  testTypeId = Number((await pool.query(
+    `INSERT INTO public.room_types (type_name) VALUES ($1) RETURNING type_id`,
+    [TEST_TYPE]
+  )).rows[0].type_id);
+  for (const facilityName of TEST_FACILITIES) {
+    const result = await pool.query(
+      `INSERT INTO public.facilities (facility_name) VALUES ($1) RETURNING facility_id`,
+      [facilityName]
+    );
+    testFacilityIds.push(Number(result.rows[0].facility_id));
+  }
+
+  const capacities = [8, 16, 30, 60, 10, 20, 80, 12, 25, 15, 12, 18];
+  const roomIds = new Map<string, number>();
+  for (let index = 0; index < TEST_ROOM_CODES.length; index += 1) {
+    const code = TEST_ROOM_CODES[index];
+    const result = await pool.query(
+      `INSERT INTO public.rooms (building_id, type_id, room_code, name, capacity, status)
+       VALUES ($1, $2, $3, $3, $4, $5) RETURNING room_id`,
+      [testBuildingId, testTypeId, code, capacities[index], code === "C-304" ? "inactive" : "active"]
+    );
+    roomIds.set(code, Number(result.rows[0].room_id));
+  }
+
+  const links: [string, number][] = [
+    ["A-101", 0], ["A-102", 0], ["A-201", 0], ["A-201", 1],
+    ["C-101", 0], ["C-101", 1], ["B-101", 0], ["B-201", 0],
+  ];
+  for (const [roomCode, facilityIndex] of links) {
+    await pool.query(
+      `INSERT INTO public.room_facilities (room_id, facility_id, quantity) VALUES ($1, $2, 1)`,
+      [roomIds.get(roomCode), testFacilityIds[facilityIndex]]
+    );
+  }
+
+  await pool.query(
+    `INSERT INTO public.bookings (user_id, room_id, start_time, end_time, participants, purpose, status)
+     VALUES ($1, $2, $3, $4, 4, 'Expired integration test request', 'pending')`,
+    [USER_1_ID, roomIds.get("A-101"), wibTs(-2, "09:00"), wibTs(-2, "10:00")]
+  );
+}
+
+async function cleanupTestFixtures() {
+  await pool.query(`DELETE FROM public.bookings WHERE user_id = ANY($1::uuid[])`, [[ADMIN_ID, USER_1_ID, USER_2_ID]]);
+  await pool.query(`DELETE FROM auth.users WHERE id = ANY($1::uuid[])`, [[ADMIN_ID, USER_1_ID, USER_2_ID]]);
+  await pool.query(`DELETE FROM public.rooms WHERE room_code = ANY($1::text[])`, [TEST_ROOM_CODES]);
+  await pool.query(`DELETE FROM public.buildings WHERE building_id = $1`, [testBuildingId]);
+  await pool.query(`DELETE FROM public.room_types WHERE type_id = $1`, [testTypeId]);
+  await pool.query(`DELETE FROM public.facilities WHERE facility_id = ANY($1::bigint[])`, [testFacilityIds]);
+}
+
 /** Returns YYYY-MM-DD in Asia/Jakarta offset by daysFromToday */
 function wibDate(daysFromToday: number): string {
   const now = new Date();
@@ -50,8 +145,10 @@ function wibTs(daysFromToday: number, hhmm: string): string {
 async function run() {
   console.log("\n=== SpaceSync Database Integration & Concurrency Tests ===\n");
 
-  // 1. Schema & Seed Verification
-  await test("SCHEMA-01", "Exactly 7 application tables exist in public schema", async () => {
+  await prepareTestFixtures();
+
+  // 1. Schema Verification
+  await test("SCHEMA-01", "Exactly 8 application tables exist in public schema", async () => {
     const res = await pool.query(`
       SELECT table_name
       FROM information_schema.tables
@@ -66,32 +163,12 @@ async function run() {
       "room_facilities",
       "room_types",
       "rooms",
+      "user_presence",
       "users",
     ]);
   });
 
-  await test("SEED-01", "Seed data matches PRD Section 29 counts", async () => {
-    const counts = await pool.query(`
-      SELECT
-        (SELECT COUNT(*)::int FROM users WHERE role = 'user') AS regular_users,
-        (SELECT COUNT(*)::int FROM users WHERE role = 'admin') AS admins,
-        (SELECT COUNT(*)::int FROM buildings) AS buildings,
-        (SELECT COUNT(*)::int FROM room_types) AS room_types,
-        (SELECT COUNT(*)::int FROM rooms) AS rooms,
-        (SELECT COUNT(*)::int FROM facilities) AS facilities,
-        (SELECT COUNT(*)::int FROM room_facilities) AS room_facilities,
-        (SELECT COUNT(*)::int FROM bookings) AS bookings
-    `);
-    const c = counts.rows[0];
-    assert.equal(c.regular_users, 20);
-    assert.equal(c.admins, 2);
-    assert.equal(c.buildings, 3);
-    assert.equal(c.room_types, 5);
-    assert.equal(c.rooms, 12);
-    assert.equal(c.facilities, 8);
-    assert.ok(c.room_facilities >= 40 && c.room_facilities <= 60);
-    assert.equal(c.bookings, 100);
-  });
+  console.log("  INFO  Created disposable fixtures in the isolated test database.");
 
   // Fetch helper IDs
   const roomRes = await pool.query(
@@ -102,14 +179,14 @@ async function run() {
   const a102 = roomsByCode.get("A-102")!;
   const c304 = roomsByCode.get("C-304")!; // inactive
 
-  const facRes = await pool.query(`SELECT facility_id, facility_name FROM facilities`);
-  const facByName = new Map(facRes.rows.map((r) => [r.facility_name, Number(r.facility_id)]));
+  const projectorId = testFacilityIds[0];
+  const computerId = testFacilityIds[1];
 
   // 2. Smart Room Finder (TC-05 .. TC-09)
   await test("TC-05", "Valid room search returns matching rooms sorted by unused_capacity ASC, room_id ASC", async () => {
     const res = await pool.query(
       `SELECT * FROM find_available_rooms($1, $2, $3, $4::bigint[], NULL, NULL)`,
-      [10, wibTs(20, "09:00"), wibTs(20, "11:00"), [facByName.get("Projector")!]]
+      [10, wibTs(20, "09:00"), wibTs(20, "11:00"), [projectorId]]
     );
     assert.ok(res.rows.length > 0);
     for (let i = 1; i < res.rows.length; i++) {
@@ -125,7 +202,7 @@ async function run() {
   await test("TC-06", "Missing required facility excludes room (relational division)", async () => {
     const res = await pool.query(
       `SELECT room_code FROM find_available_rooms($1, $2, $3, $4::bigint[], NULL, NULL)`,
-      [5, wibTs(20, "09:00"), wibTs(20, "11:00"), [facByName.get("Computer")!, facByName.get("Projector")!]]
+      [5, wibTs(20, "09:00"), wibTs(20, "11:00"), [computerId, projectorId]]
     );
     const codes = res.rows.map((r) => r.room_code);
     assert.ok(codes.includes("A-201"));
@@ -320,8 +397,8 @@ async function run() {
     const id1 = Number(b1.rows[0].booking_id);
     const id2 = Number(b2.rows[0].booking_id);
 
-    const c1 = new Client({ connectionString: DATABASE_URL });
-    const c2 = new Client({ connectionString: DATABASE_URL });
+    const c1 = new Client({ connectionString: TEST_DATABASE_URL });
+    const c2 = new Client({ connectionString: TEST_DATABASE_URL });
     await Promise.all([c1.connect(), c2.connect()]);
 
     try {
@@ -524,9 +601,11 @@ async function run() {
          )
        )
      ORDER BY unused_capacity ASC, r.room_id ASC`,
-    [10, wibTs(20, "09:00"), wibTs(20, "11:00"), [facByName.get("Projector")!]]
+    [10, wibTs(20, "09:00"), wibTs(20, "11:00"), [projectorId]]
   );
   console.log(plan1.rows.map((r) => "  " + r["QUERY PLAN"]).join("\n"));
+
+  await cleanupTestFixtures();
 
   console.log(`\n=== Results: ${passed} passed, ${failed} failed ===\n`);
   await pool.end();
